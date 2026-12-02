@@ -22,6 +22,15 @@ SHARE_NAME = "YOUR_SHARE_NAME"
 USERNAME = "YOUR_NAS_USERNAME"
 
 
+def is_nas_reachable() -> bool:
+    """Return whether the NAS accepts an SMB connection on TCP port 445."""
+    result = subprocess.run(
+        ["/usr/bin/nc", "-z", "-w", "3", SERVER_ADDRESS, "445"],
+        capture_output=True, text=True, check=False,
+    )
+    return result.returncode == 0
+
+
 def timestamp() -> str:
     return datetime.now().astimezone().strftime("%a %b %d %H:%M:%S %Z %Y")
 
@@ -60,6 +69,11 @@ def main() -> int:
     for path in (LOG_FILE, ERROR_LOG_FILE):
         path.touch()
         path.chmod(0o600)
+
+    if not is_nas_reachable():
+        log("NAS SMB service is unreachable; skipping mount and leaving any existing mount unchanged.")
+        return 0
+    log("NAS SMB service is reachable; checking network drive.")
 
     if not MOUNT_POINT.is_dir():
         log(f"Mount point {MOUNT_POINT} does not exist, creating it...")
