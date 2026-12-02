@@ -60,6 +60,12 @@ SERVER_ADDRESS="YOUR_NAS_SERVER_NAME"
 SHARE_NAME="YOUR_SHARE_NAME"
 USERNAME="YOUR_NAS_USERNAME"
 
+# Return success when the NAS accepts an SMB connection. This works over Wi-Fi
+# or Ethernet and avoids relying on SSID APIs that may redact network names.
+is_nas_reachable() {
+    /usr/bin/nc -z -w 3 "$SERVER_ADDRESS" 445 >/dev/null 2>&1
+}
+
 # Retrieve the password from the Keychain
 # Use || to catch failure from 'security' before set -e can exit silently
 PASSWORD=$(security find-generic-password -a "$USERNAME" -s "$SERVER_ADDRESS" -w 2>>"$ERROR_LOG_FILE") || {
@@ -67,7 +73,12 @@ PASSWORD=$(security find-generic-password -a "$USERNAME" -s "$SERVER_ADDRESS" -w
     exit 1
 }
 
-echo "$(date): Attempting to remount network drive" >> "$LOG_FILE"
+if ! is_nas_reachable; then
+    echo "$(date): NAS SMB service is unreachable; skipping mount and leaving any existing mount unchanged." >> "$LOG_FILE"
+    exit 0
+fi
+
+echo "$(date): NAS SMB service is reachable; checking network drive." >> "$LOG_FILE"
 
 # Check if the mount point exists; create if missing
 if [ ! -d "$MOUNT_POINT" ]; then
